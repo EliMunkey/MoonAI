@@ -6,6 +6,7 @@ from fastapi.templating import Jinja2Templates
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 import pandas as pd
+import asyncio
 from src.pdf_gene import load_all_files, generate_pdf
 from src.schemas import ReportRequest
 from src.prompt import GenerateReport
@@ -31,8 +32,8 @@ async def startup(app: FastAPI):
     finally:
         executor.shutdown(wait=True)
 
+
 app = FastAPI(lifespan=startup)
-#app.mount("/static", StaticFiles(directory="."), name="static")
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 # Serve index.html at root
@@ -50,12 +51,12 @@ app.add_middleware(
 
 
 @app.post("/generate-moon-parameters/")
-def generate_moon_parameters(data: ReportRequest):
+async def generate_moon_parameters(data: ReportRequest):
     try:
         df = all_data_df
-        pdf_path = generate_pdf(
-            df, data.date, data.islamic_month, data.islamic_year
-        )  # Return full path to PDF
+        pdf_path = await asyncio.to_thread(
+            generate_pdf, df, data.date, data.islamic_month, data.islamic_year
+        )
         return FileResponse(
             path=pdf_path,
             filename=pdf_path.split("\\")[-1],
@@ -66,12 +67,12 @@ def generate_moon_parameters(data: ReportRequest):
 
 
 @app.post("/generate-visibility-report/")
-def generate_visibility_report(data: ReportRequest):
+async def generate_visibility_report(data: ReportRequest):
     df = all_data_df
     report = GenerateReport(df, data.date, data.islamic_month, data.islamic_year)
-    pdf_path = report.run_all()
+    pdf_path = await asyncio.to_thread(report.run_all)
     return FileResponse(
-        path=pdf_path, filename=pdf_path.split("\\")[-1], media_type="application/pdf"
+        path=pdf_path,
+        filename=pdf_path.split("\\")[-1],
+        media_type="application/pdf",
     )
-
-
